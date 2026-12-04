@@ -40,7 +40,9 @@ async function parseError(response: Response): Promise<never> {
   throw new Error(message)
 }
 
-async function refreshAccessToken(): Promise<boolean> {
+let refreshPromise: Promise<boolean> | null = null
+
+async function doRefresh(): Promise<boolean> {
   if (!tokenStore.refreshToken) return false
   const response = await fetch(`${API_BASE}/api/auth/refresh`, {
     method: 'POST',
@@ -56,12 +58,34 @@ async function refreshAccessToken(): Promise<boolean> {
   return true
 }
 
-async function request<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
+/** Single-flight refresh so parallel 401s share one rotation. */
+async function refreshAccessToken(): Promise<boolean> {
+  if (!refreshPromise) {
+    refreshPromise = doRefresh().finally(() => {
+      refreshPromise = null
+    })
+  }
+  return refreshPromise
+}
+
+type RequestOptions = {
+  /** Retry once after a silent refresh (default true). */
+  retry?: boolean
+  /** Attach Bearer access token (default true). */
+  auth?: boolean
+}
+
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  options: RequestOptions = {},
+): Promise<T> {
+  const { retry = true, auth = true } = options
   const headers = new Headers(init.headers)
   if (!headers.has('Content-Type') && init.body) {
     headers.set('Content-Type', 'application/json')
   }
-  if (tokenStore.accessToken) {
+  if (auth && tokenStore.accessToken) {
     headers.set('Authorization', `Bearer ${tokenStore.accessToken}`)
   }
 
@@ -69,7 +93,7 @@ async function request<T>(path: string, init: RequestInit = {}, retry = true): P
   if (response.status === 401 && retry) {
     const refreshed = await refreshAccessToken()
     if (refreshed) {
-      return request<T>(path, init, false)
+      return request<T>(path, init, { ...options, retry: false })
     }
   }
 
@@ -97,11 +121,16 @@ export const api = {
       body: JSON.stringify({ username, password }),
     })
   },
+  /** Public endpoint: never attach/refresh access tokens (avoids rotating before revoke). */
   logout(refreshToken: string) {
-    return request<void>('/api/auth/logout', {
-      method: 'POST',
-      body: JSON.stringify({ refreshToken }),
-    })
+    return request<void>(
+      '/api/auth/logout',
+      {
+        method: 'POST',
+        body: JSON.stringify({ refreshToken }),
+      },
+      { retry: false, auth: false },
+    )
   },
   getTasks() {
     return request<TaskDto[]>('/api/tasks')

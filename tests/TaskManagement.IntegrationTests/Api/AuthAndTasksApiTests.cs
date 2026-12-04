@@ -99,6 +99,43 @@ public class AuthAndTasksApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task UpdateAndDelete_ReturnNotFound_WhenNotOwner()
+    {
+        var demoLogin = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest("demo", "Password1!"));
+        var demoAuth = await demoLogin.Content.ReadFromJsonAsync<AuthResponse>(JsonOptions);
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", demoAuth!.AccessToken);
+
+        const string aliceTaskId = "cccccccccccccccccccccccccccccccc";
+        var update = await _client.PutAsJsonAsync($"/api/tasks/{aliceTaskId}", new UpdateTaskRequest(
+            "Hijack",
+            "should fail",
+            TaskItemStatus.Done,
+            null));
+        update.StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        var delete = await _client.DeleteAsync($"/api/tasks/{aliceTaskId}");
+        delete.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task GetTasks_ReturnsUnauthorized_WithoutToken()
+    {
+        var response = await _client.GetAsync("/api/tasks");
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Register_ReturnsConflict_WhenUsernameTaken()
+    {
+        var response = await _client.PostAsJsonAsync("/api/auth/register", new RegisterRequest(
+            "demo",
+            "another-demo@example.com",
+            "Password1!"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
     public async Task Refresh_RotatesTokens()
     {
         var login = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest("demo", "Password1!"));

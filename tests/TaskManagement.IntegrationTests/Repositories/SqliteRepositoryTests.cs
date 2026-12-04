@@ -113,9 +113,13 @@ public class SqliteRepositoryTests : IAsyncLifetime
         loaded!.UserId.Should().Be(token.UserId);
 
         loaded.RevokedAt = DateTime.UtcNow;
-        await repo.UpdateAsync(loaded);
+        var firstRevoke = await repo.TryRevokeActiveAsync(loaded);
+        firstRevoke.Should().BeTrue();
         var revoked = await repo.GetByTokenHashAsync(token.TokenHash);
         revoked!.RevokedAt.Should().NotBeNull();
+
+        var secondRevoke = await repo.TryRevokeActiveAsync(loaded);
+        secondRevoke.Should().BeFalse();
     }
 
     private static string FindRepoRoot()

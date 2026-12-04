@@ -170,11 +170,11 @@ Protegidos (JWT + ownership):
 ### Fase 6 — README + cierre
 
 - [x] README de setup/run/tests/seed/arquitectura
-- [x] Self-validation global (23 tests passing)
+- [x] Self-validation global (31 tests passing: 20 unit + 11 integration)
 
 ## Posibles siguientes pasos (fuera del plan original)
 
-- [ ] Guion de demo / entrevista (5 min)
-- [ ] CI (`dotnet test` + `npm run build`)
-- [ ] Dockerfile / compose
-- [ ] Rate limiting / lockout en login
+- [x] Guion de demo / entrevista (5 min) — ver [DEMO_SCRIPT.md](DEMO_SCRIPT.md)
+- [x] CI (`dotnet test` + `npm run build`) — [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
+- [x] Dockerfile / compose — `Dockerfile` + `docker-compose.yml`
+- [x] Rate limiting / lockout en login — 10/min por IP; lockout 5 fallos / 5 min

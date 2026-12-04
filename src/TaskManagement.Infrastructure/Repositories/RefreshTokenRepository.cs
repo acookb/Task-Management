@@ -52,13 +52,13 @@ public sealed class RefreshTokenRepository : IRefreshTokenRepository
         return Map(reader);
     }
 
-    public async Task UpdateAsync(RefreshToken refreshToken, CancellationToken cancellationToken = default)
+    public async Task<bool> TryRevokeActiveAsync(RefreshToken refreshToken, CancellationToken cancellationToken = default)
     {
         const string sql = """
             UPDATE RefreshTokens
             SET RevokedAt = @RevokedAt,
                 ReplacedByTokenId = @ReplacedByTokenId
-            WHERE Id = @Id;
+            WHERE Id = @Id AND RevokedAt IS NULL;
             """;
 
         await using var connection = (SqliteConnection)_connectionFactory.CreateConnection();
@@ -70,7 +70,8 @@ public sealed class RefreshTokenRepository : IRefreshTokenRepository
             ? refreshToken.RevokedAt.Value.ToUniversalTime().ToString("O")
             : DBNull.Value);
         command.Parameters.AddWithValue("@ReplacedByTokenId", (object?)refreshToken.ReplacedByTokenId ?? DBNull.Value);
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        var affected = await command.ExecuteNonQueryAsync(cancellationToken);
+        return affected > 0;
     }
 
     public async Task RevokeAllForUserAsync(string userId, CancellationToken cancellationToken = default)

@@ -1,0 +1,19 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "5080:5080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:5080
+      ConnectionStrings__Default: "Data Source=/app/data/taskmanagement.db"
+      Sql__SchemaPath: /app/sql/schema.sql
+      Sql__SeedPath: /app/sql/seed.sql
+      Jwt__Issuer: TaskManagement
+      Jwt__Audience: TaskManagement
+      Jwt__SigningKey: TaskManagement_Dev_Signing_Key_Must_Be_At_Least_32_Chars!
+      Jwt__AccessTokenMinutes: "15"
+    volumes:
+      - ./data:/app/data

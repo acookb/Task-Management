@@ -32,28 +32,57 @@ export function RegisterPage() {
       <section className="auth-panel">
         <p className="eyebrow">Task Management</p>
         <h1>Create account</h1>
-        <p className="muted">Username 3–50 chars. Password 8–100 chars.</p>
+        <p className="muted">Create a private account to track your own tasks.</p>
         <form onSubmit={onSubmit} className="stack">
-          <label>
+          <label htmlFor="register-username">
             Username
-            <input value={username} onChange={(e) => setUsername(e.target.value)} required minLength={3} maxLength={50} />
+            <input
+              id="register-username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="username"
+              required
+              minLength={3}
+              maxLength={50}
+              aria-describedby="register-username-hint"
+            />
+            <span id="register-username-hint" className="field-hint">
+              3–50 characters.
+            </span>
           </label>
-          <label>
+          <label htmlFor="register-email">
             Email
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <input
+              id="register-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+              required
+            />
           </label>
-          <label>
+          <label htmlFor="register-password">
             Password
             <input
+              id="register-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              autoComplete="new-password"
               required
               minLength={8}
               maxLength={100}
+              aria-describedby="register-password-hint"
             />
+            <span id="register-password-hint" className="field-hint">
+              8–100 characters.
+            </span>
           </label>
-          {error && <p className="error">{error}</p>}
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
           <button type="submit" disabled={loading}>
             {loading ? 'Creating…' : 'Register'}
           </button>

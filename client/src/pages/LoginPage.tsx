@@ -5,8 +5,8 @@ import { useAuth } from '../auth/AuthContext'
 export function LoginPage() {
   const { login, isAuthenticated } = useAuth()
   const navigate = useNavigate()
-  const [username, setUsername] = useState('demo')
-  const [password, setPassword] = useState('Password1!')
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
@@ -33,13 +33,20 @@ export function LoginPage() {
         <h1>Sign in</h1>
         <p className="muted">Use the seeded demo account or your own credentials.</p>
         <form onSubmit={onSubmit} className="stack">
-          <label>
+          <label htmlFor="login-username">
             Username
-            <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />
+            <input
+              id="login-username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="username"
+              required
+            />
           </label>
-          <label>
+          <label htmlFor="login-password">
             Password
             <input
+              id="login-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -47,11 +54,16 @@ export function LoginPage() {
               required
             />
           </label>
-          {error && <p className="error">{error}</p>}
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
           <button type="submit" disabled={loading}>
             {loading ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
+        <p className="muted">Demo: demo / Password1!</p>
         <p className="muted">
           No account? <Link to="/register">Create one</Link>
         </p>

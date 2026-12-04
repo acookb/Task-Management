@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using TaskManagement.Application.Abstractions;
 using TaskManagement.Infrastructure.Persistence;
 using TaskManagement.Infrastructure.Repositories;
@@ -17,7 +18,10 @@ public static class ServiceCollectionExtensions
         var schemaPath = ResolveSqlPath(configuration, "Sql:SchemaPath", "schema.sql");
         var seedPath = ResolveSqlPath(configuration, "Sql:SeedPath", "seed.sql");
 
-        services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
+        services.AddSingleton<IValidateOptions<JwtOptions>, JwtOptionsValidator>();
+        services.AddOptions<JwtOptions>()
+            .Bind(configuration.GetSection(JwtOptions.SectionName))
+            .ValidateOnStart();
         services.AddSingleton<ISqliteConnectionFactory>(_ => new SqliteConnectionFactory(connectionString));
         services.AddSingleton<IClock, SystemClock>();
         services.AddSingleton(sp =>
@@ -31,6 +35,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
         services.AddScoped<IPasswordHasher, BcryptPasswordHasher>();
         services.AddScoped<ITokenService, JwtTokenService>();
+        services.AddSingleton<ILoginAttemptService, InMemoryLoginAttemptService>();
 
         return services;
     }

@@ -16,19 +16,22 @@ public sealed class AuthService
     private readonly IPasswordHasher _passwordHasher;
     private readonly ITokenService _tokenService;
     private readonly IClock _clock;
+    private readonly ILoginAttemptService _loginAttemptService;
 
     public AuthService(
         IUserRepository userRepository,
         IRefreshTokenRepository refreshTokenRepository,
         IPasswordHasher passwordHasher,
         ITokenService tokenService,
-        IClock clock)
+        IClock clock,
+        ILoginAttemptService loginAttemptService)
     {
         _userRepository = userRepository;
         _refreshTokenRepository = refreshTokenRepository;
         _passwordHasher = passwordHasher;
         _tokenService = tokenService;
         _clock = clock;
+        _loginAttemptService = loginAttemptService;
     }
 
     public async Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default)
@@ -69,12 +72,20 @@ public sealed class AuthService
         AuthValidators.ValidateUsername(request.Username);
         AuthValidators.ValidatePassword(request.Password);
 
-        var user = await _userRepository.GetByUsernameAsync(request.Username, cancellationToken);
+        var username = request.Username.Trim();
+        if (_loginAttemptService.IsLockedOut(username))
+        {
+            throw new TooManyRequestsException("Account is temporarily locked due to too many failed login attempts.");
+        }
+
+        var user = await _userRepository.GetByUsernameAsync(username, cancellationToken);
         if (user is null || !_passwordHasher.Verify(request.Password, user.PasswordHash))
         {
+            _loginAttemptService.RegisterFailedAttempt(username);
             throw new UnauthorizedAppException("Invalid username or password.");
         }
 
+        _loginAttemptService.Reset(username);
         return await IssueTokensAsync(user, cancellationToken);
     }
 
@@ -89,7 +100,7 @@ public sealed class AuthService
 
         var tokenHash = _tokenService.HashRefreshToken(request.RefreshToken);
         var existing = await _refreshTokenRepository.GetByTokenHashAsync(tokenHash, cancellationToken);
-        if (existing is null || existing.RevokedAt is not null || existing.ExpiresAt <= _clock.UtcNow)
+        if (existing is null || !existing.IsActive(_clock.UtcNow))
         {
             throw new UnauthorizedAppException("Invalid or expired refresh token.");
         }
@@ -97,9 +108,7 @@ public sealed class AuthService
         var user = await _userRepository.GetByIdAsync(existing.UserId, cancellationToken)
             ?? throw new UnauthorizedAppException("Invalid or expired refresh token.");
 
-        existing.RevokedAt = _clock.UtcNow;
-        var response = await IssueTokensAsync(user, cancellationToken, existing);
-        return response;
+        return await IssueTokensAsync(user, cancellationToken, existing);
     }
 
     public async Task LogoutAsync(LogoutRequest request, CancellationToken cancellationToken = default)
@@ -121,7 +130,7 @@ public sealed class AuthService
         if (existing.RevokedAt is null)
         {
             existing.RevokedAt = _clock.UtcNow;
-            await _refreshTokenRepository.UpdateAsync(existing, cancellationToken);
+            await _refreshTokenRepository.TryRevokeActiveAsync(existing, cancellationToken);
         }
     }
 
@@ -143,8 +152,13 @@ public sealed class AuthService
 
         if (previousToken is not null)
         {
+            previousToken.RevokedAt = _clock.UtcNow;
             previousToken.ReplacedByTokenId = refreshToken.Id;
-            await _refreshTokenRepository.UpdateAsync(previousToken, cancellationToken);
+            var revoked = await _refreshTokenRepository.TryRevokeActiveAsync(previousToken, cancellationToken);
+            if (!revoked)
+            {
+                throw new UnauthorizedAppException("Invalid or expired refresh token.");
+            }
         }
 
         await _refreshTokenRepository.CreateAsync(refreshToken, cancellationToken);

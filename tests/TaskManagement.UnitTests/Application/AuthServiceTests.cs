@@ -15,6 +15,7 @@ public class AuthServiceTests
     private readonly Mock<IPasswordHasher> _passwordHasher = new();
     private readonly Mock<ITokenService> _tokenService = new();
     private readonly Mock<IClock> _clock = new();
+    private readonly Mock<ILoginAttemptService> _loginAttempts = new();
     private readonly DateTime _now = new(2026, 3, 15, 12, 0, 0, DateTimeKind.Utc);
 
     public AuthServiceTests()
@@ -26,10 +27,17 @@ public class AuthServiceTests
         _tokenService.Setup(t => t.CreateRefreshToken()).Returns("refresh-token");
         _tokenService.Setup(t => t.HashRefreshToken("refresh-token")).Returns("refresh-hash");
         _tokenService.Setup(t => t.HashRefreshToken("old-refresh")).Returns("old-hash");
+        _loginAttempts.Setup(a => a.IsLockedOut(It.IsAny<string>())).Returns(false);
     }
 
     private AuthService CreateSut() =>
-        new(_users.Object, _refreshTokens.Object, _passwordHasher.Object, _tokenService.Object, _clock.Object);
+        new(
+            _users.Object,
+            _refreshTokens.Object,
+            _passwordHasher.Object,
+            _tokenService.Object,
+            _clock.Object,
+            _loginAttempts.Object);
 
     [Fact]
     public async Task RegisterAsync_Succeeds_WhenInputIsValid()
@@ -75,6 +83,7 @@ public class AuthServiceTests
 
         result.UserId.Should().Be("u1");
         result.AccessToken.Should().Be("access-token");
+        _loginAttempts.Verify(a => a.Reset("alice"), Times.Once);
     }
 
     [Fact]
@@ -87,6 +96,18 @@ public class AuthServiceTests
         var act = async () => await CreateSut().LoginAsync(new LoginRequest("alice", "WrongPass1"));
 
         await act.Should().ThrowAsync<UnauthorizedAppException>();
+        _loginAttempts.Verify(a => a.RegisterFailedAttempt("alice"), Times.Once);
+    }
+
+    [Fact]
+    public async Task LoginAsync_ThrowsTooManyRequests_WhenLockedOut()
+    {
+        _loginAttempts.Setup(a => a.IsLockedOut("alice")).Returns(true);
+
+        var act = async () => await CreateSut().LoginAsync(new LoginRequest("alice", "Password1!"));
+
+        await act.Should().ThrowAsync<TooManyRequestsException>();
+        _users.Verify(r => r.GetByUsernameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -103,14 +124,41 @@ public class AuthServiceTests
         var user = new User { Id = "u1", Username = "alice", Email = "a@b.com", PasswordHash = "hashed", CreatedAt = _now };
         _refreshTokens.Setup(r => r.GetByTokenHashAsync("old-hash", It.IsAny<CancellationToken>())).ReturnsAsync(existing);
         _users.Setup(r => r.GetByIdAsync("u1", It.IsAny<CancellationToken>())).ReturnsAsync(user);
+        _refreshTokens
+            .Setup(r => r.TryRevokeActiveAsync(existing, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
 
         var result = await CreateSut().RefreshAsync(new RefreshRequest("old-refresh"));
 
         result.RefreshToken.Should().Be("refresh-token");
         existing.RevokedAt.Should().Be(_now);
         existing.ReplacedByTokenId.Should().NotBeNullOrEmpty();
-        _refreshTokens.Verify(r => r.UpdateAsync(existing, It.IsAny<CancellationToken>()), Times.Once);
+        _refreshTokens.Verify(r => r.TryRevokeActiveAsync(existing, It.IsAny<CancellationToken>()), Times.Once);
         _refreshTokens.Verify(r => r.CreateAsync(It.IsAny<RefreshToken>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_ThrowsUnauthorized_WhenConcurrentRevokeLosesRace()
+    {
+        var existing = new RefreshToken
+        {
+            Id = "rt1",
+            UserId = "u1",
+            TokenHash = "old-hash",
+            ExpiresAt = _now.AddDays(1),
+            CreatedAt = _now.AddDays(-1)
+        };
+        var user = new User { Id = "u1", Username = "alice", Email = "a@b.com", PasswordHash = "hashed", CreatedAt = _now };
+        _refreshTokens.Setup(r => r.GetByTokenHashAsync("old-hash", It.IsAny<CancellationToken>())).ReturnsAsync(existing);
+        _users.Setup(r => r.GetByIdAsync("u1", It.IsAny<CancellationToken>())).ReturnsAsync(user);
+        _refreshTokens
+            .Setup(r => r.TryRevokeActiveAsync(existing, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var act = async () => await CreateSut().RefreshAsync(new RefreshRequest("old-refresh"));
+
+        await act.Should().ThrowAsync<UnauthorizedAppException>();
+        _refreshTokens.Verify(r => r.CreateAsync(It.IsAny<RefreshToken>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -143,10 +191,13 @@ public class AuthServiceTests
             CreatedAt = _now
         };
         _refreshTokens.Setup(r => r.GetByTokenHashAsync("old-hash", It.IsAny<CancellationToken>())).ReturnsAsync(existing);
+        _refreshTokens
+            .Setup(r => r.TryRevokeActiveAsync(existing, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
 
         await CreateSut().LogoutAsync(new LogoutRequest("old-refresh"));
 
         existing.RevokedAt.Should().Be(_now);
-        _refreshTokens.Verify(r => r.UpdateAsync(existing, It.IsAny<CancellationToken>()), Times.Once);
+        _refreshTokens.Verify(r => r.TryRevokeActiveAsync(existing, It.IsAny<CancellationToken>()), Times.Once);
     }
 }
