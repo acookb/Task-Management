@@ -19,6 +19,17 @@ const emptyForm = {
   dueDate: '',
 }
 
+/** Parse `YYYY-MM-DD` as UTC noon to avoid local timezone day shifts. */
+function dueDateToIso(dateOnly: string): string {
+  return new Date(`${dateOnly}T12:00:00.000Z`).toISOString()
+}
+
+/** Format stored ISO due date using the calendar day, not local midnight shift. */
+function formatDueDate(iso: string): string {
+  const [year, month, day] = iso.slice(0, 10).split('-').map(Number)
+  return new Date(year, month - 1, day).toLocaleDateString()
+}
+
 export function TasksPage() {
   const { isAuthenticated, username, logout } = useAuth()
   const [tasks, setTasks] = useState<TaskDto[]>([])
@@ -28,6 +39,7 @@ export function TasksPage() {
   const [success, setSuccess] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -67,7 +79,7 @@ export function TasksPage() {
       title: form.title,
       description: form.description || null,
       status: form.status,
-      dueDate: form.dueDate ? new Date(form.dueDate).toISOString() : null,
+      dueDate: form.dueDate ? dueDateToIso(form.dueDate) : null,
     }
 
     try {
@@ -102,11 +114,12 @@ export function TasksPage() {
     focusTitleField()
   }
 
-  async function removeTask(id: string) {
-    if (!window.confirm('Delete this task? This cannot be undone.')) return
+  async function removeTask(id: string, title: string) {
+    if (!window.confirm(`Delete “${title}”? This cannot be undone.`)) return
 
     setError(null)
     setSuccess(null)
+    setDeletingId(id)
     try {
       await api.deleteTask(id)
       setTasks((prev) => prev.filter((t) => t.id !== id))
@@ -117,6 +130,8 @@ export function TasksPage() {
       setSuccess('Task deleted.')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Delete failed')
+    } finally {
+      setDeletingId(null)
     }
   }
 
@@ -149,7 +164,11 @@ export function TasksPage() {
       <div className="layout">
         <section className="panel" aria-labelledby="task-form-heading">
           <h2 id="task-form-heading">{editingId ? 'Edit task' : 'New task'}</h2>
-          <form className="stack" onSubmit={onSubmit}>
+          <form
+            className="stack"
+            onSubmit={onSubmit}
+            aria-busy={loading || saving || Boolean(deletingId)}
+          >
             <label htmlFor="task-title">
               Title
               <input
@@ -158,6 +177,7 @@ export function TasksPage() {
                 onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
                 required
                 maxLength={200}
+                disabled={loading || saving || Boolean(deletingId)}
               />
             </label>
             <label htmlFor="task-description">
@@ -168,6 +188,7 @@ export function TasksPage() {
                 onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
                 rows={4}
                 maxLength={2000}
+                disabled={loading || saving || Boolean(deletingId)}
               />
             </label>
             <label htmlFor="task-status">
@@ -176,6 +197,7 @@ export function TasksPage() {
                 id="task-status"
                 value={form.status}
                 onChange={(e) => setForm((f) => ({ ...f, status: e.target.value as TaskItemStatus }))}
+                disabled={loading || saving || Boolean(deletingId)}
               >
                 {statuses.map((s) => (
                   <option key={s} value={s}>
@@ -191,17 +213,18 @@ export function TasksPage() {
                 type="date"
                 value={form.dueDate}
                 onChange={(e) => setForm((f) => ({ ...f, dueDate: e.target.value }))}
+                disabled={loading || saving || Boolean(deletingId)}
               />
             </label>
             <div className="row">
-              <button type="submit" disabled={saving}>
+              <button type="submit" disabled={loading || saving || Boolean(deletingId)}>
                 {saving ? 'Saving…' : editingId ? 'Update' : 'Create'}
               </button>
               {editingId && (
                 <button
                   type="button"
                   className="ghost"
-                  disabled={saving}
+                  disabled={loading || saving || Boolean(deletingId)}
                   onClick={() => {
                     setEditingId(null)
                     setForm(emptyForm)
@@ -238,16 +261,27 @@ export function TasksPage() {
                       <span className={`badge status-${task.status}`}>{statusLabels[task.status]}</span>
                     </div>
                     {task.description && <p className="muted">{task.description}</p>}
-                    {task.dueDate && (
-                      <p className="meta">Due {new Date(task.dueDate).toLocaleDateString()}</p>
-                    )}
+                    {task.dueDate && <p className="meta">Due {formatDueDate(task.dueDate)}</p>}
                   </div>
                   <div className="row">
-                    <button type="button" className="ghost" onClick={() => startEdit(task)}>
+                    <button
+                      type="button"
+                      className="ghost"
+                      aria-label={`Edit ${task.title}`}
+                      disabled={saving || Boolean(deletingId)}
+                      onClick={() => startEdit(task)}
+                    >
                       Edit
                     </button>
-                    <button type="button" className="danger" onClick={() => void removeTask(task.id)}>
-                      Delete
+                    <button
+                      type="button"
+                      className="danger"
+                      aria-label={`Delete ${task.title}`}
+                      disabled={saving || Boolean(deletingId)}
+                      aria-busy={deletingId === task.id}
+                      onClick={() => void removeTask(task.id, task.title)}
+                    >
+                      {deletingId === task.id ? 'Deleting…' : 'Delete'}
                     </button>
                   </div>
                 </li>
