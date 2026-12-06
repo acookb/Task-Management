@@ -53,7 +53,7 @@ public class TaskService
 }
 ```
 
-**Shipped vs draft:** final ownership lives in Application via `GetOwnedTaskAsync` in [`TaskService.cs`](../src/TaskManagement.Application/Services/TaskService.cs) (non-owner → same 404 as missing; no EF types). Persistence uses explicit ADO.NET + `Parameters.AddWithValue` in [`TaskRepository.cs`](../src/TaskManagement.Infrastructure/Repositories/TaskRepository.cs).
+**Shipped vs draft:** final ownership lives in Application via `GetOwnedTaskAsync` in [`TaskService.cs`](src/TaskManagement.Application/Services/TaskService.cs) (non-owner → same 404 as missing; no EF types). Persistence uses explicit ADO.NET + `Parameters.AddWithValue` in [`TaskRepository.cs`](src/TaskManagement.Infrastructure/Repositories/TaskRepository.cs).
 
 ## How suggestions were validated
 

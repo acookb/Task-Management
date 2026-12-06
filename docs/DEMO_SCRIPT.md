@@ -31,14 +31,14 @@ Abrir:
 ## Artefactos de entrevista
 
 - User story: [USER_STORY.md](USER_STORY.md)
-- GenAI (prompt + validación): [GENAI.md](GENAI.md)
+- GenAI (prompt + validación): [GENAI.md](../GENAI.md)
 
 ## Minuto a minuto
 
 ### 0:00–1:00 — Contexto y arranque
 
 **Decí:**  
-“Partimos de la user story en `docs/USER_STORY.md`: un usuario registra/loguea y gestiona solo sus tasks. Es Clean Architecture en .NET 10. La API usa ADO.NET nativo contra SQLite — sin EF, sin Dapper y sin MediatR. El frontend es React + Vite + TypeScript. Al arrancar, la API crea el esquema y carga seed. Cómo usamos GenAI está documentado en `docs/GENAI.md`.”
+“Partimos de la user story en `docs/USER_STORY.md`: un usuario registra/loguea y gestiona solo sus tasks. Es Clean Architecture en .NET 10. La API usa ADO.NET nativo contra SQLite — sin EF, sin Dapper y sin MediatR. El frontend es React + Vite + TypeScript. Al arrancar, la API crea el esquema y carga seed. Cómo usamos GenAI está documentado en `GENAI.md` (raíz del repo).”
 
 **Mostrá:**  
 Swagger o la SPA ya levantados.

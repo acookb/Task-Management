@@ -5,7 +5,7 @@ Enterprise-style technical exercise: Clean Architecture + TDD Task Management AP
 Project plan (all phases completed): [docs/PLAN.md](docs/PLAN.md)  
 Demo / interview script (~5 min): [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)  
 User story: [docs/USER_STORY.md](docs/USER_STORY.md)  
-GenAI usage (prompt + validation): [docs/GENAI.md](docs/GENAI.md)
+GenAI usage (prompt + validation): [GENAI.md](GENAI.md)
 
 ## Stack
 
