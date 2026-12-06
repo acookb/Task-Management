@@ -72,6 +72,9 @@ Opcional (si hay tiempo): en Swagger, login como `alice` y mostrar que no ve las
 **Decí:**  
 “Capas: Domain sin dependencias; Application con casos de uso e interfaces; Infrastructure con repositorios ADO.NET, JWT y BCrypt; Api solo orquesta DI y HTTP. Desarrollamos con TDD: unitarias de Application con mocks, e integración de repositorios y endpoints contra SQLite real.”
 
+**Si preguntan “¿por qué el data layer no tiene unit tests?”:**  
+“Los repositorios son ADO.NET fino — SQL + parámetros + mapeo. Mockear `SqliteConnection` no prueba el SQL real. Preferí integration tests con SQLite temporal (`SqliteRepositoryTests`): mismo camino que producción, sin ORM. Application sí va unitaria con puertos mockeados; la API con `WebApplicationFactory`.”
+
 **Mostrá (si alcanza):**
 
 ```bash
@@ -96,6 +99,7 @@ Preguntá: “¿Querés que profundice en alguna capa o en el flujo de refresh?�
 | Auth | “JWT corto + refresh rotativo hasheado en BD.” |
 | Authz | “Sin roles: solo dueño del recurso.” |
 | TDD | “Primero el test en rojo, luego el mínimo código en verde.” |
+| Data layer tests | “Unitarias en Application; DAL con SQLite real — mockear ADO.NET no valida el SQL.” |
 
 ---
 

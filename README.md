@@ -112,6 +112,14 @@ dotnet test TaskManagement.slnx
 - **UnitTests**: Application services (Auth/Tasks) with mocked ports; Domain smoke tests; login lockout (~20)
 - **IntegrationTests**: ADO.NET repositories against temp SQLite; API flows via `WebApplicationFactory` (~11)
 
+### Why the data layer is integration-tested (not mocked)
+
+The brief asks for tests across data access, business logic, and API. Business logic is unit-tested with mocked ports (`ITaskRepository`, etc.). The **data access layer** is covered by `SqliteRepositoryTests` against a real temp SQLite file instead of fakes:
+
+- Repositories are thin ADO.NET: SQL text + `Parameters.AddWithValue` + manual `SqliteDataReader` mapping. Mocking `SqliteConnection`/`SqliteCommand` adds little signal and can green-pass broken SQL.
+- A disposable DB per test class exercises schema, seed, CRUD mapping, and constraints the same way production code runs.
+- API endpoint coverage still uses `WebApplicationFactory` (HTTP + JWT + ownership), so each layer has a deliberate test style rather than “unit test everything with mocks.”
+
 ## API endpoints
 
 ### Public

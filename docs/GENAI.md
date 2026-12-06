@@ -20,14 +20,40 @@ Infrastructure, Api) with TDD. Requirements:
 Drive implementation phase by phase with failing tests first.
 ```
 
-## Sample AI output (shape, not a dump)
+## Sample AI output (representative first-pass)
 
-Typical first-pass suggestions included:
+Not a chat transcript dump — a condensed sample of what a typical first-pass looked like for task ownership. The idea (owner-only access) was right; the draft still needed cleanup before it shipped.
 
-- Scaffolded projects and `AuthService` / `TaskService` with repository interfaces
-- JWT Bearer wiring in `Program.cs` and BCrypt password hashing
-- Parameterized SQL repositories against SQLite
-- React pages calling `/api/auth/login` and `/api/tasks`
+```csharp
+// AI first-pass sketch — ownership check on get-by-id
+public class TaskService
+{
+    private readonly ITaskRepository _tasks;
+    // Draft often leaked infra types here (e.g. DbContext / IQueryable "for convenience")
+    private readonly AppDbContext _db;
+
+    public TaskService(ITaskRepository tasks, AppDbContext db)
+    {
+        _tasks = tasks;
+        _db = db;
+    }
+
+    public async Task<TaskDto> GetTaskAsync(string userId, string taskId)
+    {
+        var task = await _tasks.GetByIdAsync(taskId);
+        if (task is null)
+            throw new NotFoundException("Task was not found.");
+
+        // Correct intent; wrong status for non-owners (existence leak)
+        if (task.UserId != userId)
+            throw new ForbiddenException("Not your task.");
+
+        return new TaskDto(task.Id, task.Title, task.Status);
+    }
+}
+```
+
+**Shipped vs draft:** final ownership lives in Application via `GetOwnedTaskAsync` in [`TaskService.cs`](../src/TaskManagement.Application/Services/TaskService.cs) (non-owner → same 404 as missing; no EF types). Persistence uses explicit ADO.NET + `Parameters.AddWithValue` in [`TaskRepository.cs`](../src/TaskManagement.Infrastructure/Repositories/TaskRepository.cs).
 
 ## How suggestions were validated
 
@@ -38,7 +64,7 @@ Typical first-pass suggestions included:
 | Ownership | Integration test: demo cannot GET alice's task id → 404 |
 | SQL injection | Only `Parameters.AddWithValue`; no string-concatenated SQL |
 | Auth edge cases | Unit tests for conflict username, bad password, expired refresh, lockout |
-| Runtime | Manual SPA login + CRUD; `dotnet test` (27 tests) |
+| Runtime | Manual SPA login + CRUD; `dotnet test` (~31 tests) |
 | Hallucinations | Diff AI suggestions against Microsoft.Data.Sqlite / ASP.NET Core docs |
 
 ## Corrections / improvements after AI drafts
